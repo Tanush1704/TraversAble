@@ -5,7 +5,7 @@ This ledger is the source of truth for the project's Git safety process. A check
 ## Current safety state
 
 - Existing implementation: preserved as an **UNVERIFIED SNAPSHOT** in the working tree.
-- Git status: **BLOCKED** — `/usr/bin/git` is present, but the host's `xcrun` fails because `/Library/Developer/CommandLineTools/usr/bin/xcrun` is missing.
+- Git status: **AVAILABLE** — Git, Node, npm, and Python are available after the environment repair.
 - No commit, tag, branch, or checkpoint hash is being fabricated.
 - No destructive Git operation has been performed.
 - Recovery once Git is repaired: run `git init -b main`, commit this workspace as `snapshot: preserve pre-checkpoint workspace (unverified)`, then create the feature branches and checkpoint commits below.
@@ -14,7 +14,7 @@ This ledger is the source of truth for the project's Git safety process. A check
 
 | ID | Name | Commit | Tag | Status | Required evidence | Known issues |
 | --- | --- | --- | --- | --- | --- | --- |
-| CP-00 | Project foundation | pending Git tooling | pending | UNVERIFIED | `npm test`, `npm run build` | Node/npm and Git cannot execute in this host |
+| CP-00 | Project foundation | pending this commit | pending | IN REVIEW | `npm test` passed: 3/3; `npm run build` passed | Vite reports a large bundle warning; npm reports 6 audit vulnerabilities |
 | CP-01 | Routing engine | pending | pending | NOT STARTED | routing unit tests + client build | Must remain profile-aware and deterministic |
 | CP-02 | AI agent and tool calling | pending | pending | NOT STARTED | agent/tool integration tests + client/backend checks | Provider adapter must remain server-side |
 | CP-03 | Functional end-to-end MVP | pending | pending | NOT STARTED | end-to-end smoke test + client build | No route may be presented as verified without evidence |

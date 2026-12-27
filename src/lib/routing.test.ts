@@ -4,7 +4,7 @@ import { findRoute } from './routing';
 describe('accessible routing', () => {
   it('finds a step-free wheelchair route to cardiology', () => {
     const route = findRoute('reception', 'cardiology', 'wheelchair');
-    expect(route?.nodeIds).toContain('lift-a-0');
+    expect(route?.nodeIds.some((nodeId) => nodeId === 'lift-a-0' || nodeId === 'lift-b-0')).toBe(true);
     expect(route?.nodeIds).not.toContain('stairs-0');
   });
   it('does not route a wheelchair through stairs', () => {

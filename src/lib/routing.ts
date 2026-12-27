@@ -21,7 +21,7 @@ export function findRoute(start: string, destination: string, profile: MobilityP
     const neighbors = buildingEdges.filter((edge) => edge.from === current || edge.to === current);
     for (const edge of neighbors) {
       const next = edge.from === current ? edge.to : edge.from;
-      if (!queue.has(next) || options.blockedNodes?.has(next) || options.blockedNodes?.has(current)) continue;
+      if (!queue.has(next) || options.blockedNodes?.has(next) || options.blockedNodes?.has(current) || !nodeById.get(next)?.accessible[profile]) continue;
       if (!edge.accessible[profile] || options.blockedEdges?.has(edgeKey(edge.from, edge.to))) continue;
       const alt = (distances.get(current) ?? Infinity) + edge.distance;
       if (alt < (distances.get(next) ?? Infinity)) { distances.set(next, alt); previous.set(next, current); }
