@@ -16,7 +16,7 @@ This ledger is the source of truth for the project's Git safety process. A check
 | --- | --- | --- | --- | --- | --- | --- |
 | CP-00 | Project foundation | `3f55338` | `CP-00` | COMPLETE | `npm test` passed: 3/3; `npm run build` passed on feature branch and stable `main` | Vite reports a large bundle warning; npm reports 6 audit vulnerabilities |
 | CP-01 | Routing engine | `9833d15` | `CP-01` | COMPLETE | Exact commit checkout: `npm test` passed 7/7; `npm run build` passed | Vite reports a large bundle warning; routing metadata is simulated/unverified by design |
-| CP-02 | AI agent and tool calling | `7d20c35` + verification ledger commit | pending | IN REVIEW | Backend: 6 unittest cases + Python compile passed; frontend: 9 Vitest tests + production build passed | Live provider test requires a valid server-side `OPENAI_API_KEY`; invalid/missing keys use labeled fallback |
+| CP-02 | AI agent and tool calling | `7d20c35` + `8166cc0` | `CP-02` | COMPLETE | Backend: 6 unittest cases + Python compile passed; frontend: 9 Vitest tests + production build passed | Live provider test requires a valid server-side `OPENAI_API_KEY`; invalid/missing keys use labeled fallback |
 | CP-03 | Functional end-to-end MVP | pending | pending | NOT STARTED | end-to-end smoke test + client build | No route may be presented as verified without evidence |
 | CP-04 | Interactive 3D environment | pending | pending | NOT STARTED | client build + map interaction smoke test | Controlled by `VITE_ENABLE_3D` |
 | CP-05 | UI/UX polish | pending | pending | NOT STARTED | client build + visual/manual smoke test | Preserve accessibility warnings |
