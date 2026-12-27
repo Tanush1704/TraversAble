@@ -13,7 +13,10 @@ from typing import Optional
 from .agent import AgentService
 
 app = FastAPI(title="TraversAble Agent API", version="0.1.0")
-cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173").split(",") if origin.strip()]
+configured_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173").split(",") if origin.strip()]
+cors_origins = [origin for origin in configured_origins if origin != "*"]
+if "https://travers-able.vercel.app" not in cors_origins:
+    cors_origins.append("https://travers-able.vercel.app")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
