@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/components/map3d.tsx","./src/data/building.ts","./src/lib/agent.ts","./src/lib/routing.test.ts","./src/lib/routing.ts"],"errors":true,"version":"5.9.3"}
