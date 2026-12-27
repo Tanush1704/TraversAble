@@ -4,11 +4,10 @@ This ledger is the source of truth for the project's Git safety process. A check
 
 ## Current safety state
 
-- Existing implementation: preserved as an **UNVERIFIED SNAPSHOT** in the working tree.
-- Git status: **AVAILABLE** — Git, Node, npm, and Python are available after the environment repair.
-- No commit, tag, branch, or checkpoint hash is being fabricated.
-- No destructive Git operation has been performed.
-- Recovery once Git is repaired: run `git init -b main`, commit this workspace as `snapshot: preserve pre-checkpoint workspace (unverified)`, then create the feature branches and checkpoint commits below.
+- CP-03 is verified on `feature/cp03-e2e-mvp` at commit `12d3c13` and tag `CP-03`.
+- The stable recovery point before CP-04 is `CP-03`; no architectural redesign has started.
+- The working tree was clean when the CP-03 tag was created.
+- No destructive Git operation, tag move, branch deletion, or force push has been performed.
 
 ## Checkpoint ledger
 
@@ -16,8 +15,8 @@ This ledger is the source of truth for the project's Git safety process. A check
 | --- | --- | --- | --- | --- | --- | --- |
 | CP-00 | Project foundation | `3f55338` | `CP-00` | COMPLETE | `npm test` passed: 3/3; `npm run build` passed on feature branch and stable `main` | Vite reports a large bundle warning; npm reports 6 audit vulnerabilities |
 | CP-01 | Routing engine | `9833d15` | `CP-01` | COMPLETE | Exact commit checkout: `npm test` passed 7/7; `npm run build` passed | Vite reports a large bundle warning; routing metadata is simulated/unverified by design |
-| CP-02 | AI agent and tool calling | `7d20c35` + `8166cc0` | `CP-02` | COMPLETE | Backend: 6 unittest cases + Python compile passed; frontend: 9 Vitest tests + production build passed | Live provider test requires a valid server-side `OPENAI_API_KEY`; invalid/missing keys use labeled fallback |
-| CP-03 | Functional end-to-end MVP | pending | pending | NOT STARTED | end-to-end smoke test + client build | No route may be presented as verified without evidence |
+| CP-02 | AI agent and tool calling | `7d20c35` + `8166cc0` | `CP-02` | COMPLETE | Backend: 6 unittest cases + Python compile passed; frontend: 9 Vitest tests + production build passed | Superseded provider smoke coverage is recorded by CP-03; fallbacks remain labeled |
+| CP-03 | Functional end-to-end MVP | `12d3c13` | `CP-03` | COMPLETE | Exact commit validation: 8 backend unittest cases, 11 frontend Vitest tests, TypeScript check, production build, live Groq Responses tool-calling smoke, browser/API integration, barrier replan, blocked-route, clarification, unverified-data and fallback checks passed | Groq free-tier rate limits can trigger labeled deterministic fallback; accessibility data remains simulated and unverified; Vite reports a large bundle warning |
 | CP-04 | Interactive 3D environment | pending | pending | NOT STARTED | client build + map interaction smoke test | Controlled by `VITE_ENABLE_3D` |
 | CP-05 | UI/UX polish | pending | pending | NOT STARTED | client build + visual/manual smoke test | Preserve accessibility warnings |
 | CP-06 | Deployment-ready release | pending | pending | NOT STARTED | production build + backend health check | No secrets in client or repository |
@@ -33,12 +32,10 @@ This ledger is the source of truth for the project's Git safety process. A check
 
 ## Recovery instructions
 
-1. Repair or install the host Git/Developer Tools, then confirm `git --version` works.
-2. Run `git init -b main` if `.git` is absent.
-3. Preserve this workspace: `git add -A && git commit -m "snapshot: preserve pre-checkpoint workspace (unverified)"`.
-4. Create `snapshot/pre-cp00-2026-12-27` at that commit; do not tag it as complete.
-5. Run `npm install`, `npm test`, and `npm run build`.
-6. If all pass, create CP-00 on a feature branch, merge it to `main`, tag `CP-00`, and fill in the resulting hash/test output above.
+1. Recover the verified baseline with `git switch feature/cp03-e2e-mvp` and `git checkout CP-03` only for inspection; never reset or delete branches.
+2. Run the backend with the server-side `.env` and the frontend with `npm run dev`.
+3. If CP-04 fails, preserve the experiment on its feature branch and return to `CP-03` for the functional MVP.
+4. Re-run `python3 -m unittest discover -s backend -p 'test_*.py'`, `npm test`, and `npm run build` before any later checkpoint tag.
 
 ## Security and modularity rules
 
