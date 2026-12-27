@@ -39,16 +39,21 @@ For free-tier server-backed tool calling, copy `.env.example` to `.env` and set 
 
 ## Free deployment
 
-The intended free deployment is a Vercel static frontend plus a Render free web service for FastAPI. `render.yaml` configures the backend build and start commands without embedding a secret; Render's dashboard must receive `GROQ_API_KEY` as a protected environment variable. Set `CORS_ORIGINS` there to the exact Vercel URL. In Vercel, set `VITE_AGENT_API_URL` to the Render backend URL, then redeploy. The browser receives only the backend URL, never the Groq key.
+The verified free deployment is a Vercel static frontend plus a Render free web service for FastAPI:
+
+- Frontend: https://travers-able.vercel.app/
+- Backend: https://traversable-agent.onrender.com
+- Health check: https://traversable-agent.onrender.com/health
+- API docs: https://traversable-agent.onrender.com/docs
+
+`render.yaml` pins Python 3.12.11 and configures the backend without embedding a secret. The only production secret is `GROQ_API_KEY`, entered in Render's service Environment settings as a protected variable. Do not add it to Vercel: Vercel only needs `VITE_AGENT_API_URL=https://traversable-agent.onrender.com`. Production CORS is restricted to `https://travers-able.vercel.app`; the backend also ignores stale wildcard entries in the Render environment. The browser receives only the backend URL, never the Groq key.
 
 Deployment checklist:
 
 1. Create a public GitHub repository and push the verified release branch.
 2. Create the Render service from `render.yaml`, choose the free plan, and enter `GROQ_API_KEY` manually in Render's Environment settings.
-3. Copy the Render service URL into `CORS_ORIGINS` as the frontend origin is added, and verify `/health`.
-4. Import the repository into Vercel, set `VITE_AGENT_API_URL=https://<render-service>.onrender.com`, and deploy on the free tier.
-5. Update Render `CORS_ORIGINS` to the exact Vercel production origin and redeploy if needed.
-6. Verify a live request reports `llm-tool-calling`, then report a broken lift and confirm the route changes while the activity timeline records `report_barrier` and route tools.
+3. Import the repository into Vercel, set `VITE_AGENT_API_URL=https://traversable-agent.onrender.com`, and deploy on the free tier.
+4. Verify `/health`, a live request reporting `llm-tool-calling`, and a broken-lift replan whose activity timeline records `report_barrier` and route tools.
 
 If the Groq free tier is rate-limited, the API deliberately returns a visible deterministic fallback. That fallback is not a live-provider success and must be disclosed in a demo.
 
@@ -67,3 +72,5 @@ The product direction was informed by the requested Ground Control level of spat
 3. **1:05–1:45 — Profile adaptation.** Switch to crutches or ask for radiology. Show that profile constraints are applied to the graph and the route changes without hand-written reasoning.
 4. **1:45–2:25 — Unexpected barrier.** Click “Report broken lift / corridor.” The environment changes, `report_barrier` triggers replanning, the primary route changes, and the timeline records the actual tool events. If no accessible route remains, the UI says so plainly.
 5. **2:25–3:00 — Close.** “The destination did not change. The route did. TraversAble makes that change explicit, traceable, and accessibility-aware.”
+
+Submission links: [live frontend](https://travers-able.vercel.app/), [backend health](https://traversable-agent.onrender.com/health), [API docs](https://traversable-agent.onrender.com/docs), and [public source repository](https://github.com/Tanush1704/TraversAble).
