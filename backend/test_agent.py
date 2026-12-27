@@ -89,6 +89,25 @@ class AgentWorkflowTests(unittest.TestCase):
         self.assertEqual([event["tool"] for event in result["events"]], ["report_barrier", "check_accessibility", "plan_route", "calculate_backup_route"])
         self.assertNotIn("lift-b-0", result["primary"]["node_ids"])
 
+    def test_explicit_barrier_is_not_applied_twice_by_llm(self):
+        client = FakeClient([
+            ("report_barrier", '{"barrier_type":"lift","location":"lift-a-0"}'),
+            ("check_accessibility", '{"start":"reception","destination":"radiology","profile":"wheelchair"}'),
+            ("plan_route", "{}"),
+            ("calculate_backup_route", "{}"),
+        ])
+        result = AgentService(client=client).plan({
+            "message": "Lift B is broken; replan.",
+            "start": "reception",
+            "destination": "radiology",
+            "profile": "wheelchair",
+            "barrier_type": "lift",
+            "barrier_location": "lift-b-0",
+        })
+        self.assertEqual([event["tool"] for event in result["events"]], ["report_barrier", "check_accessibility", "plan_route", "calculate_backup_route"])
+        self.assertEqual(result["primary"]["node_ids"][2], "lift-a-0")
+        self.assertEqual(result["route_status"], "fragile")
+
     def test_health_and_plan_http_contract(self):
         with patch.dict("os.environ", {"OPENAI_API_KEY": "", "GROQ_API_KEY": "", "LLM_PROVIDER": "groq"}):
             client = TestClient(app)

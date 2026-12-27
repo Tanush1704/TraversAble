@@ -81,10 +81,12 @@ class AgentService:
             "profile": request.get("profile", ""),
         }
         events: list[dict[str, Any]] = []
+        pre_applied_barrier: Optional[dict[str, str]] = None
         if request.get("barrier_type") and request.get("barrier_location"):
             barrier_args = {"barrier_type": request["barrier_type"], "location": request["barrier_location"]}
             barrier_result = TOOL_FUNCTIONS["report_barrier"](state, **barrier_args)
             events.append(_event("report_barrier", barrier_args, barrier_result))
+            pre_applied_barrier = barrier_args
             request = {**request, "blocked_nodes": state.get("blocked_nodes", [])}
         if self.client is None or not self.enable_llm:
             return deterministic_plan(request, pre_events=events)
@@ -97,6 +99,13 @@ class AgentService:
                 outputs = []
                 for call in calls:
                     arguments = json.loads(call.arguments or "{}")
+                    if call.name == "report_barrier" and pre_applied_barrier:
+                        # The HTTP boundary has already executed the user's
+                        # explicit barrier report. Do not let the model infer
+                        # and apply a second (possibly different) barrier.
+                        result = {"accepted": True, "outcome": "already_reported", "replan_required": True}
+                        outputs.append({"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(result)})
+                        continue
                     if call.name in ("check_accessibility", "report_barrier"):
                         result = TOOL_FUNCTIONS[call.name](state, **arguments)
                     else:
