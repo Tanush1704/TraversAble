@@ -37,9 +37,28 @@ For free-tier server-backed tool calling, copy `.env.example` to `.env` and set 
 
 `npm run build` produces the production client bundle. `npm test` runs the routing tests.
 
+## Free deployment
+
+The intended free deployment is a Vercel static frontend plus a Render free web service for FastAPI. `render.yaml` configures the backend build and start commands without embedding a secret; Render's dashboard must receive `GROQ_API_KEY` as a protected environment variable. Set `CORS_ORIGINS` there to the exact Vercel URL. In Vercel, set `VITE_AGENT_API_URL` to the Render backend URL, then redeploy. The browser receives only the backend URL, never the Groq key.
+
+Deployment checklist:
+
+1. Create a public GitHub repository and push the verified release branch.
+2. Create the Render service from `render.yaml`, choose the free plan, and enter `GROQ_API_KEY` manually in Render's Environment settings.
+3. Copy the Render service URL into `CORS_ORIGINS` as the frontend origin is added, and verify `/health`.
+4. Import the repository into Vercel, set `VITE_AGENT_API_URL=https://<render-service>.onrender.com`, and deploy on the free tier.
+5. Update Render `CORS_ORIGINS` to the exact Vercel production origin and redeploy if needed.
+6. Verify a live request reports `llm-tool-calling`, then report a broken lift and confirm the route changes while the activity timeline records `report_barrier` and route tools.
+
+If the Groq free tier is rate-limited, the API deliberately returns a visible deterministic fallback. That fallback is not a live-provider success and must be disclosed in a demo.
+
 ## Limitations and next steps
 
 This is a simulated building and does not provide authentication, computer vision, real-time positioning, multiple buildings, or live lift telemetry. The provider loop is implemented, but production deployment still needs a signed building-data service, live evidence sources, rate limiting, and an explicit provider error/observability policy. Unverified lift/corridor state must remain visible to users until sensor or staff evidence is available.
+
+## Design and development provenance
+
+The product direction was informed by the requested Ground Control level of spatial polish and by the accessibility-navigation problem statement; no Ground Control code or assets were copied. The actual hackathon implementation was built by TwoBrainCells from scratch: a deterministic graph engine and simulated two-floor hospital came first, followed by server-side tool orchestration, Groq-compatible live function calling, frontend/backend integration, and checkpointed validation. CP-04 and CP-05 architectural redesign work was intentionally deferred for this submission build.
 
 ## Three-minute demo script
 
