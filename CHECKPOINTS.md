@@ -14,7 +14,7 @@ This ledger is the source of truth for the project's Git safety process. A check
 
 | ID | Name | Commit | Tag | Status | Required evidence | Known issues |
 | --- | --- | --- | --- | --- | --- | --- |
-| CP-00 | Project foundation | pending this commit | pending | IN REVIEW | `npm test` passed: 3/3; `npm run build` passed | Vite reports a large bundle warning; npm reports 6 audit vulnerabilities |
+| CP-00 | Project foundation | `3f55338` | `CP-00` | COMPLETE | `npm test` passed: 3/3; `npm run build` passed on feature branch and stable `main` | Vite reports a large bundle warning; npm reports 6 audit vulnerabilities |
 | CP-01 | Routing engine | pending | pending | NOT STARTED | routing unit tests + client build | Must remain profile-aware and deterministic |
 | CP-02 | AI agent and tool calling | pending | pending | NOT STARTED | agent/tool integration tests + client/backend checks | Provider adapter must remain server-side |
 | CP-03 | Functional end-to-end MVP | pending | pending | NOT STARTED | end-to-end smoke test + client build | No route may be presented as verified without evidence |
