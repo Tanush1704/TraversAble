@@ -6,7 +6,7 @@ TraversAble is the TwoBrainCells entry for AI Agent Hackathon 2026: an autonomou
 
 ## MVP status
 
-The working MVP includes a fictional two-floor Mercy General hospital, wheelchair and crutch profiles, natural-language request parsing, deterministic accessibility-aware routing, primary and independent backup routes, route resilience classification, barrier reporting with replanning, a 3D map, and a tool-backed activity timeline. The backend now supports genuine server-side OpenAI Responses API function calling. All building data is clearly simulated. Accessibility is not asserted as safe when it has not been verified.
+The working MVP includes a fictional two-floor Mercy General hospital, wheelchair and crutch profiles, natural-language request parsing, deterministic accessibility-aware routing, primary and independent backup routes, route resilience classification, barrier reporting with replanning, a 3D map, and a tool-backed activity timeline. The backend supports genuine server-side function calling through Groq's OpenAI-compatible Responses API. All building data is clearly simulated. Accessibility is not asserted as safe when it has not been verified.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ pip install -r backend/requirements.txt
 uvicorn backend.main:app --reload --port 8000
 ```
 
-For server-backed tool calling, copy `.env.example` to `.env` and set `OPENAI_API_KEY` server-side. The browser never receives this value. `OPENAI_MODEL` defaults to `gpt-4.1-mini`. Without a valid key, the API returns `mode: deterministic-fallback` and a visible fallback label; it never claims that simulated accessibility is verified.
+For free-tier server-backed tool calling, copy `.env.example` to `.env` and set `GROQ_API_KEY` server-side. The browser never receives this value. The default model is `openai/gpt-oss-20b` through `https://api.groq.com/openai/v1`. Groq rate limits and provider failures return `mode: deterministic-fallback` with a visible reason; they never claim that simulated accessibility is verified. Paid OpenAI usage is opt-in only via `LLM_PROVIDER=openai`.
 
 `npm run build` produces the production client bundle. `npm test` runs the routing tests.
 

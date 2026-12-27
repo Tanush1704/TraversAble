@@ -26,6 +26,18 @@ class FakeClient:
         self.responses = FakeResponses(calls)
 
 
+class RateLimitError(Exception):
+    pass
+
+
+class RateLimitedClient:
+    class Responses:
+        def create(self, **_kwargs):
+            raise RateLimitError("free-tier rate limit")
+
+    responses = Responses()
+
+
 class AgentWorkflowTests(unittest.TestCase):
     def test_fallback_asks_for_missing_fields_and_is_labeled(self):
         result = deterministic_plan({"message": "Take me to cardiology"})
@@ -75,6 +87,14 @@ class AgentWorkflowTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["mode"], "deterministic-fallback")
             self.assertFalse(response.json()["verified"])
+
+    def test_provider_rate_limit_is_labeled_and_falls_back(self):
+        service = AgentService(client=RateLimitedClient())
+        service.provider = "groq"
+        result = service.plan({"message": "I use a wheelchair from reception to radiology"})
+        self.assertEqual(result["mode"], "deterministic-fallback")
+        self.assertIn("rate limit", result["fallback_label"].lower())
+        self.assertFalse(result["verified"])
 
 
 if __name__ == "__main__":

@@ -36,30 +36,40 @@ def _extract_fallback(message: str, request: dict[str, Any]) -> dict[str, Any]:
     return {"start": start, "destination": destination, "profile": profile}
 
 
-def deterministic_plan(request: dict[str, Any], reason: str = "No server-side LLM configured", pre_events: Optional[List[dict[str, Any]]] = None) -> dict[str, Any]:
+def deterministic_plan(request: dict[str, Any], reason: str = "No server-side LLM configured", pre_events: Optional[List[dict[str, Any]]] = None, fallback_label: str = "Deterministic fallback active") -> dict[str, Any]:
     fields = _extract_fallback(request.get("message", ""), request)
     events: list[dict[str, Any]] = list(pre_events or [])
     events.append({"tool": "fallback_parse_request", "arguments": request, "result": fields, "outcome": "deterministic_fallback"})
     if not all(fields.values()):
         missing = [name for name, value in fields.items() if not value]
-        return {"mode": "deterministic-fallback", "fallback_label": "Deterministic fallback active", "clarification": f"Please provide {', '.join(missing)}.", "primary": None, "backup": None, "route_status": "blocked", "verified": False, "events": events, "message": reason}
+        return {"mode": "deterministic-fallback", "fallback_label": fallback_label, "clarification": f"Please provide {', '.join(missing)}.", "primary": None, "backup": None, "route_status": "blocked", "verified": False, "events": events, "message": reason}
     state: dict[str, Any] = {"blocked_edges": request.get("blocked_edges", []), "blocked_nodes": request.get("blocked_nodes", [])}
     for name, args in (("check_accessibility", fields), ("plan_route", {}), ("calculate_backup_route", {})):
         result = TOOL_FUNCTIONS[name](state, **args) if args else TOOL_FUNCTIONS[name](state)
         events.append(_event(name, args, result))
-    return {"mode": "deterministic-fallback", "fallback_label": "Deterministic fallback active", "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": reason}
+    return {"mode": "deterministic-fallback", "fallback_label": fallback_label, "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": reason}
 
 
 class AgentService:
     def __init__(self, client: Any = None, model: Optional[str] = None, enable_llm: bool = True):
-        self.model = model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
         self.enable_llm = enable_llm
+        self.provider = os.getenv("LLM_PROVIDER", "groq").lower()
+        self.base_url: Optional[str] = None
         if client is not None:
             self.client = client
-        elif enable_llm and os.getenv("OPENAI_API_KEY"):
+            self.provider = "test-client"
+            self.model = model or "test-model"
+        elif enable_llm and self.provider == "groq" and os.getenv("GROQ_API_KEY"):
             from openai import OpenAI
+            self.model = model or os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+            self.base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+            self.client = OpenAI(api_key=os.environ["GROQ_API_KEY"], base_url=self.base_url)
+        elif enable_llm and self.provider == "openai" and os.getenv("OPENAI_API_KEY"):
+            from openai import OpenAI
+            self.model = model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
             self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
         else:
+            self.model = model or os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
             self.client = None
 
     def plan(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -92,4 +102,9 @@ class AgentService:
         except Exception as error:
             # Provider failures must not make a journey look verified or hide the
             # deterministic behavior used for the local/demo path.
-            return deterministic_plan(request, f"LLM tool calling unavailable; used deterministic fallback ({type(error).__name__}).", pre_events=events)
+            error_name = type(error).__name__
+            if "RateLimit" in error_name or "rate limit" in str(error).lower():
+                fallback_label = f"{self.provider.title()} rate limit reached · deterministic fallback active"
+            else:
+                fallback_label = f"{self.provider.title()} unavailable · deterministic fallback active"
+            return deterministic_plan(request, f"LLM tool calling unavailable; used deterministic fallback ({error_name}).", pre_events=events, fallback_label=fallback_label)
