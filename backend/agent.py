@@ -5,9 +5,14 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any, Optional
+from pathlib import Path
+from typing import Any, List, Optional
+
+from dotenv import load_dotenv
 
 from .tools import TOOL_FUNCTIONS
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 TOOL_DEFINITIONS = [
     {"type": "function", "name": "check_accessibility", "description": "Check simulated accessibility metadata for a journey before routing. Always call this first.", "parameters": {"type": "object", "properties": {"start": {"type": "string"}, "destination": {"type": "string"}, "profile": {"type": "string", "enum": ["wheelchair", "crutches"]}}, "required": ["start", "destination", "profile"], "additionalProperties": False}},
@@ -31,9 +36,10 @@ def _extract_fallback(message: str, request: dict[str, Any]) -> dict[str, Any]:
     return {"start": start, "destination": destination, "profile": profile}
 
 
-def deterministic_plan(request: dict[str, Any], reason: str = "No server-side LLM configured") -> dict[str, Any]:
+def deterministic_plan(request: dict[str, Any], reason: str = "No server-side LLM configured", pre_events: Optional[List[dict[str, Any]]] = None) -> dict[str, Any]:
     fields = _extract_fallback(request.get("message", ""), request)
-    events: list[dict[str, Any]] = [{"tool": "fallback_parse_request", "arguments": request, "result": fields, "outcome": "deterministic_fallback"}]
+    events: list[dict[str, Any]] = list(pre_events or [])
+    events.append({"tool": "fallback_parse_request", "arguments": request, "result": fields, "outcome": "deterministic_fallback"})
     if not all(fields.values()):
         missing = [name for name, value in fields.items() if not value]
         return {"mode": "deterministic-fallback", "fallback_label": "Deterministic fallback active", "clarification": f"Please provide {', '.join(missing)}.", "primary": None, "backup": None, "route_status": "blocked", "verified": False, "events": events, "message": reason}
@@ -57,10 +63,15 @@ class AgentService:
             self.client = None
 
     def plan(self, request: dict[str, Any]) -> dict[str, Any]:
-        if self.client is None or not self.enable_llm:
-            return deterministic_plan(request)
         state: dict[str, Any] = {"blocked_edges": request.get("blocked_edges", []), "blocked_nodes": request.get("blocked_nodes", [])}
         events: list[dict[str, Any]] = []
+        if request.get("barrier_type") and request.get("barrier_location"):
+            barrier_args = {"barrier_type": request["barrier_type"], "location": request["barrier_location"]}
+            barrier_result = TOOL_FUNCTIONS["report_barrier"](state, **barrier_args)
+            events.append(_event("report_barrier", barrier_args, barrier_result))
+            request = {**request, "blocked_nodes": state.get("blocked_nodes", [])}
+        if self.client is None or not self.enable_llm:
+            return deterministic_plan(request, pre_events=events)
         try:
             response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, input=request.get("message", ""), tools=TOOL_DEFINITIONS)
             for _ in range(8):
@@ -81,4 +92,4 @@ class AgentService:
         except Exception as error:
             # Provider failures must not make a journey look verified or hide the
             # deterministic behavior used for the local/demo path.
-            return deterministic_plan(request, f"LLM tool calling unavailable; used deterministic fallback ({type(error).__name__}).")
+            return deterministic_plan(request, f"LLM tool calling unavailable; used deterministic fallback ({type(error).__name__}).", pre_events=events)

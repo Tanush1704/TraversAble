@@ -5,11 +5,20 @@ production seam: an LLM adapter can call the same named tools without ever
 claiming a route is verified unless the tools return evidence.
 """
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import Optional
 
 from .agent import AgentService
 
 app = FastAPI(title="TraversAble Agent API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 class PlanRequest(BaseModel):
     message: str = ""
@@ -18,6 +27,8 @@ class PlanRequest(BaseModel):
     profile: str = ""
     blocked_edges: list[str] = []
     blocked_nodes: list[str] = []
+    barrier_type: Optional[str] = None
+    barrier_location: Optional[str] = None
 
 @app.get("/health")
 def health():
