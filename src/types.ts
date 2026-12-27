@@ -26,6 +26,7 @@ export interface RouteResult {
   distance: number;
   minutes: number;
   status: RouteStatus;
+  verified: boolean;
   caveats: string[];
 }
 
