@@ -6,7 +6,7 @@ TraversAble is the TwoBrainCells entry for AI Agent Hackathon 2026: an autonomou
 
 ## MVP status
 
-The working MVP includes a fictional two-floor Mercy General hospital, wheelchair and crutch profiles, natural-language request parsing, deterministic accessibility-aware routing, primary and backup routes, route resilience classification, barrier reporting with replanning, a 3D map, and a tool-backed activity timeline. All building data is clearly simulated. Accessibility is not asserted as safe when it has not been verified.
+The working MVP includes a fictional two-floor Mercy General hospital, wheelchair and crutch profiles, natural-language request parsing, deterministic accessibility-aware routing, primary and independent backup routes, route resilience classification, barrier reporting with replanning, a 3D map, and a tool-backed activity timeline. The backend now supports genuine server-side OpenAI Responses API function calling. All building data is clearly simulated. Accessibility is not asserted as safe when it has not been verified.
 
 ## Architecture
 
@@ -14,7 +14,9 @@ The working MVP includes a fictional two-floor Mercy General hospital, wheelchai
 - `src/lib/routing.ts` — deterministic Dijkstra-style graph search with profile constraints and block lists.
 - `src/lib/agent.ts` — named agent-tool orchestration: parse request, check accessibility, plan, calculate backup, verify resilience.
 - `src/components/Map3D.tsx` — React Three Fiber map with primary and backup path overlays.
-- `backend/main.py` — FastAPI seam for a server-side LLM adapter. It intentionally returns `verified: false` until a provider is configured; no API key belongs in the client.
+- `backend/main.py` — FastAPI entry point for the server-side agent.
+- `backend/agent.py` — OpenAI Responses API tool-call loop, actual tool event capture, clarification handling, and explicitly labeled deterministic fallback.
+- `backend/tools.py` / `backend/routing.py` — deterministic tool implementations and graph routing used by both LLM-selected and fallback workflows.
 
 ## Run locally
 
@@ -31,11 +33,13 @@ pip install -r backend/requirements.txt
 uvicorn backend.main:app --reload --port 8000
 ```
 
+For server-backed tool calling, copy `.env.example` to `.env` and set `OPENAI_API_KEY` server-side. The browser never receives this value. `OPENAI_MODEL` defaults to `gpt-4.1-mini`. Without a valid key, the API returns `mode: deterministic-fallback` and a visible fallback label; it never claims that simulated accessibility is verified.
+
 `npm run build` produces the production client bundle. `npm test` runs the routing tests.
 
 ## Limitations and next steps
 
-This is a simulated building and does not provide authentication, computer vision, real-time positioning, multiple buildings, or live lift telemetry. The next production step is to implement the server-side provider adapter with genuine structured tool calls and a signed building-data service. Unverified lift/corridor state must remain visible to users until sensor or staff evidence is available.
+This is a simulated building and does not provide authentication, computer vision, real-time positioning, multiple buildings, or live lift telemetry. The provider loop is implemented, but production deployment still needs a signed building-data service, live evidence sources, rate limiting, and an explicit provider error/observability policy. Unverified lift/corridor state must remain visible to users until sensor or staff evidence is available.
 
 ## Three-minute demo script
 

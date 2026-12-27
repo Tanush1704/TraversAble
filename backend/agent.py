@@ -1,0 +1,84 @@
+"""Server-side LLM orchestration with deterministic tool execution."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from typing import Any, Optional
+
+from .tools import TOOL_FUNCTIONS
+
+TOOL_DEFINITIONS = [
+    {"type": "function", "name": "check_accessibility", "description": "Check simulated accessibility metadata for a journey before routing. Always call this first.", "parameters": {"type": "object", "properties": {"start": {"type": "string"}, "destination": {"type": "string"}, "profile": {"type": "string", "enum": ["wheelchair", "crutches"]}}, "required": ["start", "destination", "profile"], "additionalProperties": False}},
+    {"type": "function", "name": "plan_route", "description": "Calculate the deterministic accessible primary route after accessibility checks.", "parameters": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"type": "function", "name": "calculate_backup_route", "description": "Calculate a genuinely independent accessible backup route.", "parameters": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"type": "function", "name": "report_barrier", "description": "Record a broken lift or blocked corridor and trigger replanning.", "parameters": {"type": "object", "properties": {"barrier_type": {"type": "string", "enum": ["lift", "corridor"]}, "location": {"type": "string"}}, "required": ["barrier_type", "location"], "additionalProperties": False}},
+]
+
+INSTRUCTIONS = """You are TraversAble, an accessibility navigation agent for one fictional simulated hospital. Extract start, destination, and mobility profile from the user's request. Ask for clarification in your final response when any required field is missing. When fields are present, call check_accessibility first, then plan_route, then calculate_backup_route. If a barrier is reported, call report_barrier and re-run planning and backup tools. Never call simulated accessibility verified or safe: tool outputs are unverified evidence. Activity is recorded from actual function calls only."""
+
+
+def _event(tool: str, arguments: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    return {"tool": tool, "arguments": arguments, "result": result, "outcome": result.get("outcome", "completed")}
+
+
+def _extract_fallback(message: str, request: dict[str, Any]) -> dict[str, Any]:
+    lowered = message.lower()
+    destination = request.get("destination") or next((name for name in ("cardiology", "radiology", "pharmacy") if name in lowered), None)
+    profile = request.get("profile") or ("crutches" if "crutch" in lowered else "wheelchair" if "wheelchair" in lowered else None)
+    start = request.get("start") or ("reception" if "reception" in lowered else None)
+    return {"start": start, "destination": destination, "profile": profile}
+
+
+def deterministic_plan(request: dict[str, Any], reason: str = "No server-side LLM configured") -> dict[str, Any]:
+    fields = _extract_fallback(request.get("message", ""), request)
+    events: list[dict[str, Any]] = [{"tool": "fallback_parse_request", "arguments": request, "result": fields, "outcome": "deterministic_fallback"}]
+    if not all(fields.values()):
+        missing = [name for name, value in fields.items() if not value]
+        return {"mode": "deterministic-fallback", "fallback_label": "Deterministic fallback active", "clarification": f"Please provide {', '.join(missing)}.", "primary": None, "backup": None, "route_status": "blocked", "verified": False, "events": events, "message": reason}
+    state: dict[str, Any] = {"blocked_edges": request.get("blocked_edges", []), "blocked_nodes": request.get("blocked_nodes", [])}
+    for name, args in (("check_accessibility", fields), ("plan_route", {}), ("calculate_backup_route", {})):
+        result = TOOL_FUNCTIONS[name](state, **args) if args else TOOL_FUNCTIONS[name](state)
+        events.append(_event(name, args, result))
+    return {"mode": "deterministic-fallback", "fallback_label": "Deterministic fallback active", "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": reason}
+
+
+class AgentService:
+    def __init__(self, client: Any = None, model: Optional[str] = None, enable_llm: bool = True):
+        self.model = model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+        self.enable_llm = enable_llm
+        if client is not None:
+            self.client = client
+        elif enable_llm and os.getenv("OPENAI_API_KEY"):
+            from openai import OpenAI
+            self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        else:
+            self.client = None
+
+    def plan(self, request: dict[str, Any]) -> dict[str, Any]:
+        if self.client is None or not self.enable_llm:
+            return deterministic_plan(request)
+        state: dict[str, Any] = {"blocked_edges": request.get("blocked_edges", []), "blocked_nodes": request.get("blocked_nodes", [])}
+        events: list[dict[str, Any]] = []
+        try:
+            response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, input=request.get("message", ""), tools=TOOL_DEFINITIONS)
+            for _ in range(8):
+                calls = [item for item in response.output if getattr(item, "type", None) == "function_call"]
+                if not calls:
+                    break
+                outputs = []
+                for call in calls:
+                    arguments = json.loads(call.arguments or "{}")
+                    if call.name in ("check_accessibility", "report_barrier"):
+                        result = TOOL_FUNCTIONS[call.name](state, **arguments)
+                    else:
+                        result = TOOL_FUNCTIONS[call.name](state)
+                    events.append(_event(call.name, arguments, result))
+                    outputs.append({"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(result)})
+                response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, previous_response_id=response.id, input=outputs, tools=TOOL_DEFINITIONS)
+            return {"mode": "llm-tool-calling", "fallback_label": None, "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": getattr(response, "output_text", "")}
+        except Exception as error:
+            # Provider failures must not make a journey look verified or hide the
+            # deterministic behavior used for the local/demo path.
+            return deterministic_plan(request, f"LLM tool calling unavailable; used deterministic fallback ({type(error).__name__}).")
