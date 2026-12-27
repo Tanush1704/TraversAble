@@ -68,6 +68,16 @@ class AgentWorkflowTests(unittest.TestCase):
         self.assertEqual(result["route_status"], "resilient")
         self.assertIn("outcome", result["events"][1])
 
+    def test_live_completion_guardrail_adds_missing_backup_tool(self):
+        client = FakeClient([
+            ("check_accessibility", '{"start":"reception","destination":"radiology","profile":"wheelchair"}'),
+            ("plan_route", "{}"),
+        ])
+        result = AgentService(client=client).plan({"message": "route request", "start": "reception", "destination": "radiology", "profile": "wheelchair"})
+        self.assertEqual(result["mode"], "llm-tool-calling")
+        self.assertEqual([event["tool"] for event in result["events"]], ["check_accessibility", "plan_route", "calculate_backup_route"])
+        self.assertEqual(result["route_status"], "resilient")
+
     def test_barrier_tool_is_executed_before_replanning(self):
         client = FakeClient([
             ("report_barrier", '{"barrier_type":"lift","location":"lift-b-0"}'),
@@ -80,7 +90,7 @@ class AgentWorkflowTests(unittest.TestCase):
         self.assertNotIn("lift-b-0", result["primary"]["node_ids"])
 
     def test_health_and_plan_http_contract(self):
-        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "", "GROQ_API_KEY": "", "LLM_PROVIDER": "groq"}):
             client = TestClient(app)
             self.assertEqual(client.get("/health").status_code, 200)
             response = client.post("/agent/plan", json={"message": "I use a wheelchair from reception to cardiology"})

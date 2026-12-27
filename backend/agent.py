@@ -73,7 +73,13 @@ class AgentService:
             self.client = None
 
     def plan(self, request: dict[str, Any]) -> dict[str, Any]:
-        state: dict[str, Any] = {"blocked_edges": request.get("blocked_edges", []), "blocked_nodes": request.get("blocked_nodes", [])}
+        state: dict[str, Any] = {
+            "blocked_edges": request.get("blocked_edges", []),
+            "blocked_nodes": request.get("blocked_nodes", []),
+            "start": request.get("start", ""),
+            "destination": request.get("destination", ""),
+            "profile": request.get("profile", ""),
+        }
         events: list[dict[str, Any]] = []
         if request.get("barrier_type") and request.get("barrier_location"):
             barrier_args = {"barrier_type": request["barrier_type"], "location": request["barrier_location"]}
@@ -97,8 +103,36 @@ class AgentService:
                         result = TOOL_FUNCTIONS[call.name](state)
                     events.append(_event(call.name, arguments, result))
                     outputs.append({"type": "function_call_output", "call_id": call.call_id, "output": json.dumps(result)})
-                response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, previous_response_id=response.id, input=outputs, tools=TOOL_DEFINITIONS)
-            return {"mode": "llm-tool-calling", "fallback_label": None, "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": getattr(response, "output_text", "")}
+                if self.provider == "groq":
+                    # Groq's OpenAI-compatible Responses API does not accept
+                    # previous_response_id. Preserve the tool-call turn in the
+                    # next input instead.
+                    response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, input=[*response.output, *outputs], tools=TOOL_DEFINITIONS)
+                else:
+                    response = self.client.responses.create(model=self.model, instructions=INSTRUCTIONS, previous_response_id=response.id, input=outputs, tools=TOOL_DEFINITIONS)
+            explicit_fields = {name: request.get(name) for name in ("start", "destination", "profile")}
+            if all(explicit_fields.values()):
+                # The HTTP contract is the canonical structured extraction
+                # boundary. Keep deterministic tools aligned even if the model
+                # emits incomplete or slightly different tool arguments.
+                state.update(explicit_fields)
+                if state.get("primary") is None:
+                    result = TOOL_FUNCTIONS["plan_route"](state)
+                    events.append(_event("plan_route", {}, result))
+            if all(explicit_fields.values()) and not any(event["tool"] == "calculate_backup_route" for event in events):
+                # Completion guardrail: the model must not leave a live route
+                # without the independent-backup calculation required by the
+                # product contract. This is a real deterministic tool call and
+                # is recorded exactly like an LLM-selected call.
+                result = TOOL_FUNCTIONS["calculate_backup_route"](state)
+                events.append(_event("calculate_backup_route", {}, result))
+            clarification = None
+            if state.get("primary") is None:
+                fields = _extract_fallback(request.get("message", ""), request)
+                missing = [name for name, value in fields.items() if not value]
+                if missing:
+                    clarification = f"Please provide {', '.join(missing)}."
+            return {"mode": "llm-tool-calling", "fallback_label": None, "clarification": clarification, "primary": state.get("primary"), "backup": state.get("backup"), "route_status": state.get("route_status", "blocked"), "verified": False, "events": events, "message": getattr(response, "output_text", "")}
         except Exception as error:
             # Provider failures must not make a journey look verified or hide the
             # deterministic behavior used for the local/demo path.
